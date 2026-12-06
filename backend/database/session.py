@@ -9,8 +9,22 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from backend.core.config import settings
 
 
+def normalize_database_url(db_url: str) -> str:
+    """
+    Normalize PostgreSQL URLs to explicitly use the Psycopg 3 driver (`postgresql+psycopg`)
+    while preserving SQLite URLs for local development.
+    """
+    if db_url.startswith("postgres://"):
+        return "postgresql+psycopg://" + db_url[len("postgres://"):]
+    if db_url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + db_url[len("postgresql://"):]
+    if db_url.startswith("postgresql+psycopg2://"):
+        return "postgresql+psycopg://" + db_url[len("postgresql+psycopg2://"):]
+    return db_url
+
+
 def _build_engine():
-    db_url = settings.DATABASE_URL
+    db_url = normalize_database_url(settings.DATABASE_URL)
     connect_args = {}
     if db_url.startswith("sqlite"):
         connect_args = {"check_same_thread": False}
