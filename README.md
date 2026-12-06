@@ -1,98 +1,110 @@
-# 🚨 RESQGRID – AI-Powered Disaster Response Intelligence & Resource Optimization
+# RESQGRID — Disaster Response Intelligence & Incident Command System
 
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://share.streamlit.io/)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+**RESQGRID** is an Emergency Operations Center (EOC) platform built with **React + TypeScript + FastAPI + SQLAlchemy + Alembic**, designed for disaster incident lifecycle tracking, combinatorial emergency resource allocation, hazard-aware routing, hydrological monitoring, and UAV telemetry/imagery workflows.
 
-> **RESQGRID** is an end-to-end cognitive disaster response intelligence and combinatorial resource allocation platform. It ingests multi-modal disaster reports, synthesizes real-time Computer Vision damage grading, prioritizes crisis sectors, optimizes rescue fleets via the Hungarian algorithm, and generates explainable next-move action plans with human commander oversight.
+> **Legacy Prototype Notice:** The temporary Streamlit prototype ([app.py](app.py)) deployed at `https://resqgrid.streamlit.app/` remains available until the React + FastAPI platform has completed full staging validation.
 
 ---
 
-## 🌟 Interactive Features (100% Functional)
+## Architecture Overview
 
-1. **🌐 3D Tactical WebGL Hero Radar**:
-   - Interactive Three.js WebGL Holographic Earth Globe with rotating sensor scan cones, pulsing disaster beacons, and mouse-tracking parallax.
-2. **🛰️ 3D Geospatial PyDeck & Folium GIS Map**:
-   - 3D Hexagon Column elevation layer mapping disaster severity across coordinates.
-   - Live color-coded priority markers (Red P1 Critical, Amber P2 High, Cyan P3 Moderate).
-   - Real-time road hazard corridors (submerged underpasses) and AI-computed safe alternate corridors.
-3. **📸 Computer Vision Damage Classifier & SOS Intake**:
-   - Upload drone or mobile photos (`.jpg`, `.png`) to trigger convolutional image analysis.
-   - Object detection and damage percentage scoring (submerged roofs, trapped civilians).
-   - Ingests emergency reports directly into the active triage dispatch queue.
-4. **⚡ Explainable AI (XAI) Next-Move Engine**:
-   - Mathematical Urgency Score breakdown formula:
-     $$\text{Urgency} = \frac{(\text{Trapped} \times 2.5 + \text{Total} \times 1.0) \times (\text{Risk} / 100)}{\max(0.5, \text{AccessTime})}$$
-   - Transparent rationale detailing why a unit is dispatched, water crest windows, and estimated response minutes saved.
-5. **🛡️ Human-in-the-Loop Commander Authorization**:
-   - Review AI proposals, customize unit assignments, add tactical directives, and electronically sign dispatch authorizations.
-   - Automatically moves units into `en_route` status and records an immutable cryptographic audit log.
-6. **🚒 Combinatorial Resource Optimization (Hungarian Solver)**:
-   - Solves the bipartite matching problem to match available NDRF rescue boats, ALS trauma ambulances, heavy foam tenders, and thermal recon UAVs with high-priority emergencies.
-7. **🔊 Tactical Audio Synthesizer**:
-   - Pure Web Audio API synthesized alert sirens, dispatch confirmation chimes, and telemetry clicks.
+```
+React + TypeScript + Vite + Tailwind + Leaflet (src/)
+   │  REST (JWT Bearer Auth) + WebSockets (/ws/live)
+   ▼
+FastAPI API Gateway & RBAC Layer (backend/main.py, backend/api/*)
+   │
+   ├── Triage Engine (backend/algorithms/triage.py)         — Deterministic weighted risk & urgency formulas
+   ├── Hungarian Optimizer (backend/algorithms/optimization.py) — scipy linear_sum_assignment + compatibility checks
+   ├── GIS Graph Router (backend/algorithms/routing.py)      — NetworkX Dijkstra hazard-avoiding corridor solver
+   ├── Image Analyzer (backend/algorithms/vision.py)         — OpenCV HSV spectral & Canny edge feature extraction
+   └── Flood Analyzer (backend/algorithms/flood.py)          — Damped OLS trend extrapolation + threshold monitoring
+   │
+   ▼
+SQLAlchemy ORM + Alembic Migrations (backend/models/*, backend/database/*)
+   │
+   ▼
+PostgreSQL (Production) / SQLite (Local Development)
+```
+
+### Key Architectural Guarantees
+- **Single Source of Truth:** All operational incidents, fleet inventory, assignments, hazards, flood readings, UAV missions, and SHA-256 audit logs persist in one relational database served by FastAPI.
+- **Database-Enforced Double-Allocation Prevention:** `ResourceAssignment` enforces a partial unique index (`ix_unique_active_resource_assignment`) on `(resource_id)` where `status IN ('APPROVED', 'ACTIVE')`, backed by transactional row checks.
+- **Selective Resource Release:** Resolving or closing an incident releases **only** the resources assigned to that incident (`current_incident_id == incident.id`), never resetting unrelated active units.
+- **Role-Based Access Control (RBAC):** Supports `SYSTEM_ADMIN`, `INCIDENT_COMMANDER`, `OPERATIONS_OFFICER`, `FIELD_RESPONDER`, `MEDICAL_OFFICER`, and `OBSERVER`. Final dispatch approvals require `INCIDENT_COMMANDER` or `SYSTEM_ADMIN` and generate deterministic `hashlib.sha256` chained audit signatures.
 
 ---
 
-## 🚀 How to Run Locally
+## Feature Transparency (Real vs. Simulated vs. Experimental)
 
-### 1. Clone the repository
+| Capability | Current Implementation Status | Honest Notes |
+|---|---|---|
+| Incident Lifecycle & History | **Real (Persistent DB)** | 9-state ICS state machine (`REPORTED` → `CLOSED`) with timestamped transition history. |
+| Resource Optimization | **Real (SciPy Hungarian)** | `linear_sum_assignment` over compatibility, readiness, fuel, flood restrictions, capacity, and travel ETA. Explicitly reports unassigned incidents. |
+| Disaster Triage Scoring | **Deterministic Formula** | Weighted multi-factor risk & urgency equations with full explanation breakdown. **Not** a trained neural network; does not fabricate ML confidence scores. |
+| Image Feature Extraction | **Real OpenCV Heuristics** | Measures Laplacian sharpness, Canny edge density, warm flame pixel ratio, and water-hue coverage on uploaded images. **Not** a trained YOLO/CNN detector. |
+| Tactical GIS & Route Analysis | **NetworkX over Demo Graph** | Dijkstra shortest path avoiding impassable road hazards & flooded edges on the Mangaluru road graph. Route safety flags explicitly state whether inputs are simulated/manual vs. live sensors. |
+| Flood Intelligence | **Separated Provenance + OLS Trend** | Strictly separates `HISTORICAL`, `LIVE_SENSOR`, `SIMULATED`, and `MODEL_PREDICTION` (damped linear trend demonstration, not calibrated HEC-RAS/SWMM). |
+| UAV Reconnaissance | **Simulated Adapter + Real Upload** | `SimulatedUAVAdapter` streams clearly tagged `SIMULATED` telemetry; supports real image upload for OpenCV inspection. Live MAVLink/FLIR hardware stream is planned via adapter interface. |
+| Authentication & Audit Log | **Real (JWT + bcrypt + SHA-256)** | Production deployments must set a strong `SECRET_KEY` and disable `SEED_DEMO_DATA=false`. |
+
+---
+
+## Local Setup & Installation
+
+### 1. Environment Configuration
+Copy `.env.example` to `.env` and review values (never commit `.env`):
 ```bash
-git clone https://github.com/<your-username>/resqgrid.git
-cd resqgrid
+cp .env.example .env
 ```
 
-### 2. Install dependencies
+### 2. Backend Setup (FastAPI + Alembic + SQLite/PostgreSQL)
 ```bash
-pip install -r requirements.txt
-```
+pip install -r backend/requirements.txt
 
-### 3. Launch the Streamlit Application
+# Run database migrations
+alembic upgrade head
+
+# Start FastAPI server (auto-seeds demonstration data when SEED_DEMO_DATA=true)
+uvicorn backend.main:app --reload --port 8000
+```
+Interactive OpenAPI docs: `http://localhost:8000/docs`  
+Health endpoint: `http://localhost:8000/health`
+
+### 3. Frontend Setup (React + TypeScript + Vite)
 ```bash
-streamlit run app.py
+npm install
+npm run dev
 ```
-Open **`http://localhost:8501`** in your browser.
+Open `http://localhost:5173`.  
+On the sign-in screen, development demo accounts for all 6 RBAC roles are selectable (e.g., `commander` / `Cmdr@ResQ2026`, `ops` / `Ops@ResQ2026`, `observer` / `Obs@ResQ2026`). **Remove or rotate all demo accounts in production.**
 
 ---
 
-## ☁️ How to Host on Streamlit Cloud (1-Click Free Deployment)
+## Running Automated Tests & Checks
 
-1. **Push your code to GitHub:**
-   ```bash
-   git init
-   git add .
-   git commit -m "feat: RESQGRID AI Disaster Response Intelligence System"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/resqgrid.git
-   git push -u origin main
-   ```
-
-2. **Deploy on Streamlit Community Cloud:**
-   - Go to [share.streamlit.io](https://share.streamlit.io/) and sign in with your GitHub account.
-   - Click **"Create app"** (or **"New app"**).
-   - Select your repository: `<your-username>/resqgrid`.
-   - Branch: `main`.
-   - Main file path: `app.py`.
-   - Click **"Deploy!"**.
-
-Streamlit Cloud will automatically install all dependencies from `requirements.txt`, apply the tactical dark theme from `.streamlit/config.toml`, and generate a public live link for your project!
-
----
-
-## 📁 Repository Structure
-
+### Backend (`pytest`)
+```bash
+python -m pytest backend/tests -v
 ```
-resqgrid/
-├── .streamlit/
-│   └── config.toml          # Tactical dark cyber-command theme
-├── app.py                   # Main interactive Streamlit application
-├── requirements.txt         # Python dependencies for Streamlit Cloud
-├── .gitignore               # Standard Git ignore file
-└── README.md                # Project documentation and deployment guide
+Tests verify RBAC permissions, incident validation & lifecycle enforcement, Hungarian compatibility & unassigned handling, double-allocation prevention (API + DB unique index), selective resource release on resolution, NetworkX bypass routing, flood provenance separation, and OpenCV image uploads.
+
+### Frontend (`TypeScript` + `Vite` Production Build)
+```bash
+npm run build
 ```
 
 ---
 
-## 📄 License
-This project is licensed under the MIT License.
+## Production Deployment Architecture
 
+1. **Database (Managed PostgreSQL):** Provision PostgreSQL and copy the connection string into `DATABASE_URL`.
+2. **Backend (Render / Railway):** Use [`render.yaml`](render.yaml) — runs `alembic upgrade head` on pre-deploy and starts `uvicorn backend.main:app --host 0.0.0.0 --port $PORT`. Set `ENVIRONMENT=production`, `SEED_DEMO_DATA=false`, a random `SECRET_KEY`, and your frontend domain in `CORS_ORIGINS`.
+3. **Frontend (Vercel):** Set `VITE_API_BASE_URL` to your deployed FastAPI URL. [`vercel.json`](vercel.json) handles SPA client-side routing rewrites.
+
+---
+
+## Known Limitations
+- Road network geometry in `backend/algorithms/routing.py` uses a curated regional intersection graph for Mangaluru rather than live OpenStreetMap Overpass/OSRM routing feeds.
+- No live municipal river-gauge or physical UAV MAVLink hardware feed is connected; those interfaces use clearly tagged `SIMULATED` records until hardware endpoints are wired.
+- Uploaded imagery analysis uses deterministic OpenCV color/edge heuristics rather than an empirically validated deep-learning object detector.

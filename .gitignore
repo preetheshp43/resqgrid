@@ -30,6 +30,13 @@ venv.bak/
 # Streamlit
 .streamlit/secrets.toml
 
+# Local DB, Uploads, Environment
+.env
+.env.local
+backend/*.db
+backend/uploads/
+.pytest_cache/
+
 # Node / React
 node_modules/
 .npm

@@ -1,17 +1,28 @@
-import React, { useState, Component, ErrorInfo, ReactNode } from 'react';
+import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { RefreshCw, ShieldAlert } from 'lucide-react';
+import { EOCProvider, useEOC } from './context/EOCContext';
+import { EOCLayout } from './components/eoc/EOCLayout';
+import { LoginScreen } from './components/eoc/LoginScreen';
+import { CommandDashboardPage } from './pages/eoc/CommandDashboardPage';
+import { IncidentManagementPage } from './pages/eoc/IncidentManagementPage';
+import { IncidentActionPlanPage } from './pages/eoc/IncidentActionPlanPage';
+import { ResourceOptimizationPage } from './pages/eoc/ResourceOptimizationPage';
+import { TacticalGISPage } from './pages/eoc/TacticalGISPage';
+import { FloodIntelligencePage } from './pages/eoc/FloodIntelligencePage';
+import { UAVReconPage } from './pages/eoc/UAVReconPage';
+import { ResourceInventoryPage } from './pages/eoc/ResourceInventoryPage';
+import { AnalyticsReportsPage } from './pages/eoc/AnalyticsReportsPage';
+import { SystemSettingsPage } from './pages/eoc/SystemSettingsPage';
 import { Navbar } from './components/landing/Navbar';
 import { HeroSection } from './components/landing/HeroSection';
 import { GSAPWorkflowSection } from './components/landing/GSAPWorkflowSection';
 import { ArchitectureSection } from './components/landing/ArchitectureSection';
 import { ProjectCredits } from './components/landing/ProjectCredits';
-import { CommandDashboard } from './components/dashboard/CommandDashboard';
-import { Terminal, ShieldAlert, RefreshCw } from 'lucide-react';
-import { soundManager } from './utils/audio';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
 }
-
 interface ErrorBoundaryState {
   hasError: boolean;
   error?: Error;
@@ -31,23 +42,23 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col items-center justify-center p-6 text-center font-mono">
-          <div className="p-4 rounded-full bg-red-950/80 border border-red-500/40 text-red-400 mb-4 animate-pulse">
+        <div className="min-h-screen bg-[#070b14] text-slate-100 flex flex-col items-center justify-center p-6 text-center font-mono">
+          <div className="p-4 rounded-full bg-rose-950/80 border border-rose-500/40 text-rose-400 mb-4">
             <ShieldAlert className="w-10 h-10" />
           </div>
           <h2 className="text-xl font-bold text-white mb-2">RESQGRID DIAGNOSTIC RECOVERY</h2>
           <p className="text-xs text-slate-400 max-w-md mb-6 leading-relaxed">
-            The telemetry display encountered a rendering exception: {this.state.error?.message}
+            {this.state.error?.message}
           </p>
           <button
             onClick={() => {
               this.setState({ hasError: false });
               window.location.reload();
             }}
-            className="px-5 py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs uppercase flex items-center gap-2 hover:bg-cyan-400 transition-all"
+            className="px-5 py-2.5 rounded-lg bg-cyan-600 text-white font-semibold text-xs uppercase flex items-center gap-2 hover:bg-cyan-500"
           >
             <RefreshCw className="w-4 h-4" />
-            <span>Reset Telemetry Systems</span>
+            <span>Reload Application</span>
           </button>
         </div>
       );
@@ -56,66 +67,67 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 }
 
-export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'landing' | 'dashboard'>('landing');
+const OverviewShowcase: React.FC = () => {
+  const navigate = useNavigate();
+  return (
+    <div className="min-h-screen bg-[#050811] text-slate-100">
+      <Navbar
+        onOpenDashboard={() => navigate('/eoc')}
+        activeTab="landing"
+        setActiveTab={(tab) => {
+          if (tab === 'dashboard') navigate('/eoc');
+        }}
+      />
+      <HeroSection onOpenDashboard={() => navigate('/eoc')} />
+      <GSAPWorkflowSection />
+      <ArchitectureSection />
+      <ProjectCredits />
+    </div>
+  );
+};
 
+const ProtectedEOCGate: React.FC = () => {
+  const { user, authLoading } = useEOC();
+  const navigate = useNavigate();
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#070b14] text-slate-300 flex items-center justify-center font-mono text-xs">
+        Verifying EOC session...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginScreen onViewOverview={() => navigate('/overview')} />;
+  }
+
+  return <EOCLayout />;
+};
+
+export const App: React.FC = () => {
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-[#050811] text-slate-100 font-sans selection:bg-cyan-500 selection:text-black">
-        {activeTab === 'landing' ? (
-          <div className="relative">
-            {/* Main Top Navigation */}
-            <Navbar
-              onOpenDashboard={() => setActiveTab('dashboard')}
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-            />
-
-            {/* 3D Hero Section */}
-            <HeroSection
-              onOpenDashboard={() => setActiveTab('dashboard')}
-            />
-
-            {/* 9-Stage GSAP & ScrollTrigger Workflow Section */}
-            <GSAPWorkflowSection />
-
-            {/* System Architecture & Hardware/Software Specs */}
-            <ArchitectureSection />
-
-            {/* VTU Capstone Credits & Faculty Attribution */}
-            <ProjectCredits />
-
-            {/* Floating Command Center Quick Pill */}
-            <div className="fixed bottom-6 right-6 z-40">
-              <button
-                onClick={() => {
-                  soundManager.playApprovedChime();
-                  setActiveTab('dashboard');
-                }}
-                className="px-5 py-3 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono font-bold text-xs uppercase tracking-wider flex items-center gap-2.5 shadow-xl shadow-cyan-500/30 hover:scale-105 active:scale-95 transition-all glow-cyan"
-              >
-                <Terminal className="w-4 h-4" />
-                <span>Enter Command Dashboard</span>
-              </button>
-            </div>
-
-            {/* Footer */}
-            <footer className="py-8 px-4 text-center font-mono text-xs text-slate-500 border-t border-slate-900 bg-[#04060c]">
-              <p>
-                RESQGRID © 2026-2027 • AI-Powered Disaster Response Intelligence & Resource Optimization
-              </p>
-              <p className="text-[10px] text-slate-600 mt-1">
-                Department of CSE (AI & ML) • A J Institute of Engineering & Technology, Mangaluru • VTU Belagavi
-              </p>
-            </footer>
-          </div>
-        ) : (
-          /* Centralized Mission Command Center */
-          <CommandDashboard
-            onBackToLanding={() => setActiveTab('landing')}
-          />
-        )}
-      </div>
+      <BrowserRouter>
+        <EOCProvider>
+          <Routes>
+            <Route path="/overview" element={<OverviewShowcase />} />
+            <Route path="/eoc" element={<ProtectedEOCGate />}>
+              <Route index element={<CommandDashboardPage />} />
+              <Route path="incidents" element={<IncidentManagementPage />} />
+              <Route path="iap" element={<IncidentActionPlanPage />} />
+              <Route path="optimize" element={<ResourceOptimizationPage />} />
+              <Route path="gis" element={<TacticalGISPage />} />
+              <Route path="flood" element={<FloodIntelligencePage />} />
+              <Route path="uav" element={<UAVReconPage />} />
+              <Route path="fleet" element={<ResourceInventoryPage />} />
+              <Route path="analytics" element={<AnalyticsReportsPage />} />
+              <Route path="settings" element={<SystemSettingsPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/eoc" replace />} />
+          </Routes>
+        </EOCProvider>
+      </BrowserRouter>
     </ErrorBoundary>
   );
 };
