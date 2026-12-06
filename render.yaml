@@ -2,9 +2,8 @@ services:
   - type: web
     name: resqgrid-api
     runtime: python
-    plan: starter
-    buildCommand: pip install -r backend/requirements.txt
-    preDeployCommand: alembic upgrade head
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt && alembic upgrade head
     startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
@@ -13,7 +12,7 @@ services:
       - key: DEBUG
         value: "false"
       - key: SEED_DEMO_DATA
-        value: "false"
+        value: "true"
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
@@ -25,5 +24,4 @@ services:
 
 databases:
   - name: resqgrid-db
-    plan: starter
-
+    plan: free
