@@ -12,7 +12,14 @@ import {
   UAVMissionRecord,
 } from '../types/eoc';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const DEPLOYED_API_URL = 'https://resqgrid-api-jh9r.onrender.com';
+const DEV_API_URL = 'http://localhost:8000';
+
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
+
+export const API_BASE = (
+  configuredApiBase || (import.meta.env.PROD ? DEPLOYED_API_URL : DEV_API_URL)
+).replace(/\/+$/, '');
 const TOKEN_STORAGE_KEY = 'resqgrid_jwt_token';
 
 export function getStoredToken(): string | null {
@@ -28,7 +35,7 @@ export function setStoredToken(token: string | null): void {
 }
 
 export function getWebSocketUrl(): string {
-  const wsBase = API_BASE.replace(/^http/i, 'ws');
+  const wsBase = API_BASE.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
   return `${wsBase}/ws/live`;
 }
 

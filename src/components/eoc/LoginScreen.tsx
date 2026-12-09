@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Lock, Shield, AlertCircle, ArrowRight } from 'lucide-react';
+import { API_BASE } from '../../api/client';
 import { useEOC } from '../../context/EOCContext';
 
 const DEMO_ROLES = [
@@ -107,7 +108,7 @@ export const LoginScreen: React.FC<{ onViewOverview?: () => void }> = ({ onViewO
               <div>
                 <div>{localErr || authError}</div>
                 <div className="text-[11px] text-rose-300/80 mt-1">
-                  Ensure FastAPI is running on <code className="font-mono">http://localhost:8000</code>.
+                  Ensure the FastAPI backend is reachable at <code className="font-mono">{API_BASE}</code>.
                 </div>
               </div>
             </div>
