@@ -83,13 +83,33 @@ export const LiveGISMap: React.FC<LiveGISMapProps> = ({
         }
       });
 
-    // Computed Route Waypoints
-    if (activeRoute && activeRoute.waypoints.length >= 2) {
+    // Computed Route Waypoints (never draw failed/unavailable routes)
+    const unavailableStatuses = new Set([
+      'NO_PASSABLE_GROUND_ROUTE',
+      'WATER_ROUTE_UNAVAILABLE',
+      'AERIAL_ROUTE_UNAVAILABLE',
+      'INVALID_COORDINATES',
+      'UNSUPPORTED_VEHICLE_CATEGORY',
+    ]);
+    if (activeRoute && !unavailableStatuses.has(activeRoute.route_status) && activeRoute.waypoints.length >= 2) {
+      const isWater = activeRoute.route_mode === 'WATER_SIMULATED';
+      const isAerial = activeRoute.route_mode === 'AERIAL_SIMULATED';
+      const routeColor = isWater ? '#38bdf8' : isAerial ? '#a78bfa' : '#10b981';
+      const routeDash = isWater ? '8, 6' : isAerial ? '4, 6' : undefined;
+      const routeLabel = isWater
+        ? 'Simulated Water Route (Unverified)'
+        : isAerial
+        ? 'Simulated Aerial Route (Unverified)'
+        : 'Ground Road Route';
+
       L.polyline(activeRoute.waypoints, {
-        color: activeRoute.route_status === 'NO_PASSABLE_GROUND_ROUTE' ? '#f43f5e' : '#10b981',
-        weight: 4,
+        color: routeColor,
+        weight: isAerial ? 3.5 : 4,
+        dashArray: routeDash,
         opacity: 0.95,
-      }).addTo(group);
+      })
+        .bindTooltip(`<div style="font-family:monospace;font-size:11px;"><strong>${routeLabel}</strong><br/>${activeRoute.safe_distance_km} km</div>`)
+        .addTo(group);
     }
 
     // Incidents
@@ -141,7 +161,9 @@ export const LiveGISMap: React.FC<LiveGISMapProps> = ({
         <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-cyan-500" /> P3 Mod</span>
         <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-emerald-500" /> Available Unit</span>
         <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-rose-500" /> Hazard</span>
-        <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-emerald-400" /> Computed Route</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-emerald-400" /> Ground Route</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-0.5 border-b-2 border-dashed border-sky-400" /> Sim Water (Unverified)</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-0.5 border-b-2 border-dotted border-violet-400" /> Sim Aerial (Unverified)</span>
       </div>
     </div>
   );

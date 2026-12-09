@@ -3,7 +3,7 @@ Pydantic v2 request and response validation schemas for RESQGRID API.
 """
 
 import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 from backend.models.lifecycle import INCIDENT_STATUSES, RESOURCE_STATUSES
@@ -233,11 +233,20 @@ class HazardCreateRequest(BaseModel):
 
 
 class RouteAnalysisRequest(BaseModel):
-    start_lat: float = Field(..., ge=-90.0, le=90.0)
-    start_lng: float = Field(..., ge=-180.0, le=180.0)
-    dest_lat: float = Field(..., ge=-90.0, le=90.0)
-    dest_lng: float = Field(..., ge=-180.0, le=180.0)
-    vehicle_category: str = "ambulance"
+    start_lat: float = Field(..., ge=-90.0, le=90.0, allow_inf_nan=False)
+    start_lng: float = Field(..., ge=-180.0, le=180.0, allow_inf_nan=False)
+    dest_lat: float = Field(..., ge=-90.0, le=90.0, allow_inf_nan=False)
+    dest_lng: float = Field(..., ge=-180.0, le=180.0, allow_inf_nan=False)
+    vehicle_category: Literal[
+        "ambulance",
+        "fire_unit",
+        "heavy_extrication",
+        "sdrf_ndrf",
+        "sar_team",
+        "usar",
+        "ndrf_boat",
+        "uav_recon",
+    ] = "ambulance"
     flood_level_override_m: Optional[float] = Field(None, ge=0.0, le=15.0)
 
 

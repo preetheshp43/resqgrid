@@ -133,10 +133,12 @@ export interface HazardRecord {
 }
 
 export interface RouteAnalysisResult {
+  route_mode?: 'GROUND' | 'WATER_SIMULATED' | 'AERIAL_SIMULATED';
   route_status: string;
   primary_blocked: boolean;
   waypoints: [number, number][];
   road_segments: { from: string; to: string; road: string; distance_km: number; elevated: boolean }[];
+  route_segments?: { from: string; to: string; label: string; distance_km: number; mode: string; elevated?: boolean }[];
   blocked_segments: { road: string; from: string; to: string; reasons: string[] }[];
   caution_notes?: string[];
   safe_distance_km: number;

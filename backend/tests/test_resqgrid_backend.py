@@ -399,3 +399,236 @@ def test_networkx_routing_flood_and_opencv_vision(client_and_db, tmp_path: Path)
     assert up_res.status_code == 200
     assert up_res.json()["analysis"]["water_coverage_ratio_pct"] > 80.0
 
+
+def test_multimodal_gis_routing_and_api_compatibility(client_and_db):
+    client, _ = client_and_db
+    ops_token = _login(client, "ops", "Ops@ResQ2026")
+    headers = {"Authorization": f"Bearer {ops_token}"}
+
+    expected_keys = {
+        "route_status",
+        "primary_blocked",
+        "waypoints",
+        "road_segments",
+        "blocked_segments",
+        "caution_notes",
+        "safe_distance_km",
+        "safe_eta_mins",
+        "algorithm",
+        "data_provenance",
+        "safety_verified",
+        "safety_disclaimer",
+        "route_mode",
+        "route_segments",
+    }
+
+    # 1. Ground ambulance routing via API (passable elevated/dry corridor)
+    amb_res = client.post(
+        "/api/v1/gis/route-analysis",
+        headers=headers,
+        json={
+            "start_lat": 12.8820,
+            "start_lng": 74.8510,
+            "dest_lat": 12.8682,
+            "dest_lng": 74.8385,
+            "vehicle_category": "ambulance",
+            "flood_level_override_m": 0.4,
+        },
+    )
+    assert amb_res.status_code == 200
+    amb_json = amb_res.json()
+    assert expected_keys.issubset(amb_json.keys())
+    assert amb_json["route_mode"] == "GROUND"
+    assert amb_json["route_status"] in {"GRAPH_OPTIMAL_ROUTE", "BYPASS_COMPUTED"}
+    assert len(amb_json["road_segments"]) >= 1
+    assert len(amb_json["route_segments"]) == len(amb_json["road_segments"])
+
+    # 2. Water rescue boat (`ndrf_boat`) must NOT use road graph and is SIMULATED & UNVERIFIED
+    boat_res = client.post(
+        "/api/v1/gis/route-analysis",
+        headers=headers,
+        json={
+            "start_lat": 12.9310,
+            "start_lng": 74.8120,
+            "dest_lat": 12.8465,
+            "dest_lng": 74.8624,
+            "vehicle_category": "ndrf_boat",
+            "flood_level_override_m": 1.8,
+        },
+    )
+    assert boat_res.status_code == 200
+    boat_json = boat_res.json()
+    assert expected_keys.issubset(boat_json.keys())
+    assert boat_json["route_mode"] == "WATER_SIMULATED"
+    assert boat_json["route_status"] == "SIMULATED_WATER_CORRIDOR"
+    assert boat_json["road_segments"] == []
+    assert boat_json["safety_verified"] is False
+    assert "SIMULATED" in boat_json["safety_disclaimer"]
+    assert "SIMULATED_MARINE_CORRIDOR" in boat_json["data_provenance"]
+    assert len(boat_json["waypoints"]) == 2
+
+    # Dry inland target for boat -> WATER_ROUTE_UNAVAILABLE (no pretending route is safe)
+    boat_dry = compute_network_route(
+        start_coords=(12.9310, 74.8120),
+        dest_coords=(12.9056, 74.9124),
+        hazard_zones=[],
+        vehicle_category="ndrf_boat",
+        current_flood_level_m=0.0,
+    )
+    assert boat_dry["route_mode"] == "WATER_SIMULATED"
+    assert boat_dry["route_status"] == "WATER_ROUTE_UNAVAILABLE"
+    assert boat_dry["waypoints"] == []
+    assert boat_dry["safe_eta_mins"] is None
+    assert boat_dry["safety_verified"] is False
+
+    # 3. Aerial UAV (`uav_recon`) must NOT use road graph and is SIMULATED & UNVERIFIED
+    uav_res = client.post(
+        "/api/v1/gis/route-analysis",
+        headers=headers,
+        json={
+            "start_lat": 12.8820,
+            "start_lng": 74.8510,
+            "dest_lat": 12.9512,
+            "dest_lng": 74.8021,
+            "vehicle_category": "uav_recon",
+            "flood_level_override_m": 1.8,
+        },
+    )
+    assert uav_res.status_code == 200
+    uav_json = uav_res.json()
+    assert expected_keys.issubset(uav_json.keys())
+    assert uav_json["route_mode"] == "AERIAL_SIMULATED"
+    assert uav_json["route_status"] == "SIMULATED_AERIAL_CORRIDOR"
+    assert uav_json["road_segments"] == []
+    assert uav_json["safety_verified"] is False
+    assert "SIMULATED" in uav_json["safety_disclaimer"]
+    assert "SIMULATED_AERIAL_VECTOR" in uav_json["data_provenance"]
+
+    # Out-of-range UAV (> 40km) -> AERIAL_ROUTE_UNAVAILABLE
+    uav_far = compute_network_route(
+        start_coords=(12.8820, 74.8510),
+        dest_coords=(13.5000, 75.5000),
+        hazard_zones=[],
+        vehicle_category="uav_recon",
+    )
+    assert uav_far["route_status"] == "AERIAL_ROUTE_UNAVAILABLE"
+    assert uav_far["waypoints"] == []
+    assert uav_far["safe_eta_mins"] is None
+
+    # 4. Blocked ground route behavior -> NO_PASSABLE_GROUND_ROUTE with NO direct-line waypoints
+    blocked_ground = compute_network_route(
+        start_coords=(12.8860, 74.8630),
+        dest_coords=(12.8465, 74.8624),
+        hazard_zones=[
+            {
+                "name": "Morgan Gate Bridge Blockade",
+                "hazard_type": "bridge_collapse",
+                "coordinates": [[12.8650, 74.8420], [12.8465, 74.8624]],
+                "risk_level": "impassable",
+                "severity": 95,
+                "data_source": "MANUAL_FIELD_REPORT",
+                "is_active": True,
+            }
+        ],
+        vehicle_category="ambulance",
+        current_flood_level_m=1.8,  # floods low-lying NH-66 Jeppinamogaru & Ullal edges
+    )
+    assert blocked_ground["route_mode"] == "GROUND"
+    assert blocked_ground["route_status"] == "NO_PASSABLE_GROUND_ROUTE"
+    assert blocked_ground["primary_blocked"] is True
+    assert blocked_ground["waypoints"] == []
+    assert blocked_ground["safe_eta_mins"] is None
+    assert blocked_ground["safety_verified"] is False
+
+    # 5. Missing or invalid route inputs rejected cleanly
+    missing_res = client.post(
+        "/api/v1/gis/route-analysis",
+        headers=headers,
+        json={"start_lat": 12.88, "start_lng": 74.85},
+    )
+    assert missing_res.status_code == 422
+
+    bad_cat_res = client.post(
+        "/api/v1/gis/route-analysis",
+        headers=headers,
+        json={
+            "start_lat": 12.88,
+            "start_lng": 74.85,
+            "dest_lat": 12.85,
+            "dest_lng": 74.86,
+            "vehicle_category": "submarine",
+        },
+    )
+    assert bad_cat_res.status_code == 422
+
+    bad_coords_direct = compute_network_route(
+        start_coords=(999.0, 74.85),
+        dest_coords=(12.85, 74.86),
+        hazard_zones=[],
+        vehicle_category="ambulance",
+    )
+    assert bad_coords_direct["route_status"] == "INVALID_COORDINATES"
+    assert bad_coords_direct["waypoints"] == []
+    assert bad_coords_direct["safety_verified"] is False
+
+
+def test_route_analysis_request_validation():
+    from pydantic import ValidationError
+    from backend.schemas.schemas import RouteAnalysisRequest
+
+    # Default vehicle_category is ambulance
+    req_default = RouteAnalysisRequest(
+        start_lat=12.88,
+        start_lng=74.85,
+        dest_lat=12.85,
+        dest_lng=74.86,
+    )
+    assert req_default.vehicle_category == "ambulance"
+
+    # All 8 supported categories accepted
+    valid_categories = [
+        "ambulance",
+        "fire_unit",
+        "heavy_extrication",
+        "sdrf_ndrf",
+        "sar_team",
+        "usar",
+        "ndrf_boat",
+        "uav_recon",
+    ]
+    for cat in valid_categories:
+        r = RouteAnalysisRequest(
+            start_lat=12.88,
+            start_lng=74.85,
+            dest_lat=12.85,
+            dest_lng=74.86,
+            vehicle_category=cat,
+        )
+        assert r.vehicle_category == cat
+
+    # Unsupported categories rejected (including trailing newline)
+    for bad_cat in ["submarine", "helicopter", "", "ambulance\n"]:
+        with pytest.raises(ValidationError):
+            RouteAnalysisRequest(
+                start_lat=12.88,
+                start_lng=74.85,
+                dest_lat=12.85,
+                dest_lng=74.86,
+                vehicle_category=bad_cat,
+            )
+
+    # NaN and infinite values rejected on all four coordinate fields
+    for field in ["start_lat", "start_lng", "dest_lat", "dest_lng"]:
+        for bad_val in [float("nan"), float("inf"), float("-inf")]:
+            kwargs = {
+                "start_lat": 12.88,
+                "start_lng": 74.85,
+                "dest_lat": 12.85,
+                "dest_lng": 74.86,
+                field: bad_val,
+            }
+            with pytest.raises(ValidationError):
+                RouteAnalysisRequest(**kwargs)
+
+
+

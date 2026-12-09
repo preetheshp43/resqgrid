@@ -14,6 +14,7 @@ export const TacticalGISPage: React.FC = () => {
   const [selectedResId, setSelectedResId] = useState<string>(resources[0]?.id || '');
   const [floodOverride, setFloodOverride] = useState<string>('1.8');
   const [routeResult, setRouteResult] = useState<RouteAnalysisResult | null>(null);
+  const [routeError, setRouteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Add hazard form
@@ -26,21 +27,31 @@ export const TacticalGISPage: React.FC = () => {
 
   const visibleIncidents = incidents.filter((i) => prioFilter === 'ALL' || i.priority === prioFilter);
 
+  const routeModeLabel = (mode?: string) => {
+    if (mode === 'WATER_SIMULATED') return 'Simulated Water Route';
+    if (mode === 'AERIAL_SIMULATED') return 'Simulated Aerial Route';
+    return 'Ground Road Route';
+  };
+
   const handleComputeRoute = async () => {
     const inc = incidents.find((i) => i.id === selectedIncId);
     const res = resources.find((r) => r.id === selectedResId);
     if (!inc || !res) return;
     setBusy(true);
+    setRouteError(null);
     try {
+      const parsedFlood = floodOverride.trim() !== '' ? parseFloat(floodOverride) : undefined;
       const out = await api.routeAnalysis({
         start_lat: res.lat,
         start_lng: res.lng,
         dest_lat: inc.lat,
         dest_lng: inc.lng,
         vehicle_category: res.category,
-        flood_level_override_m: floodOverride ? parseFloat(floodOverride) : undefined,
+        flood_level_override_m: parsedFlood !== undefined && !Number.isNaN(parsedFlood) ? parsedFlood : undefined,
       });
       setRouteResult(out);
+    } catch (err) {
+      setRouteError(err instanceof Error ? err.message : 'Unable to compute route analysis.');
     } finally {
       setBusy(false);
     }
@@ -149,15 +160,30 @@ export const TacticalGISPage: React.FC = () => {
               disabled={busy}
               className="w-full py-2 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold"
             >
-              {busy ? 'Computing Graph Path...' : 'Compute Safe Bypass Route'}
+              {busy ? 'Analyzing Tactical Route...' : 'Analyze Tactical Route'}
             </button>
+
+            {routeError && (
+              <div className="p-2.5 rounded bg-rose-950/60 border border-rose-700/60 text-[11px] text-rose-200">
+                {routeError}
+              </div>
+            )}
 
             {routeResult && (
               <div className="p-3 rounded bg-[#080d18] border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[10px] text-slate-200 font-semibold">
+                    {routeModeLabel(routeResult.route_mode)}
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-400">
+                    {routeResult.safety_verified ? 'SENSOR BACKED' : 'UNVERIFIED'}
+                  </span>
+                </div>
+
                 <div className="flex items-center justify-between">
                   <span className="font-mono font-bold text-cyan-300">{routeResult.route_status}</span>
                   <span className="font-mono text-slate-300">
-                    {routeResult.safe_distance_km} km {routeResult.safe_eta_mins ? `• ${routeResult.safe_eta_mins}m` : ''}
+                    {routeResult.safe_distance_km} km {routeResult.safe_eta_mins !== null ? `• ${routeResult.safe_eta_mins}m` : ''}
                   </span>
                 </div>
 
@@ -167,25 +193,45 @@ export const TacticalGISPage: React.FC = () => {
                   ))}
                 </div>
 
-                {!routeResult.safety_verified && (
-                  <div className="p-2 rounded bg-amber-950/50 border border-amber-800/60 text-[11px] text-amber-200 flex items-start gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span>{routeResult.safety_disclaimer}</span>
-                  </div>
-                )}
+                <div
+                  className={`p-2 rounded border text-[11px] flex items-start gap-1.5 ${
+                    routeResult.safety_verified
+                      ? 'bg-slate-900/80 border-slate-700 text-slate-200'
+                      : 'bg-amber-950/50 border-amber-800/60 text-amber-200'
+                  }`}
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{routeResult.safety_disclaimer}</span>
+                </div>
 
                 {routeResult.blocked_segments.length > 0 && (
                   <div className="text-[11px] text-rose-300">
-                    <strong>Blocked Edges:</strong>{' '}
+                    <strong>Blocked Segments:</strong>{' '}
                     {routeResult.blocked_segments.map((b) => b.road).join(', ')}
                   </div>
                 )}
 
-                {routeResult.road_segments.length > 0 && (
+                {routeResult.road_segments.length > 0 ? (
                   <div className="text-[11px] text-slate-300">
-                    <strong>Path:</strong>{' '}
+                    <strong>Road Path:</strong>{' '}
                     {routeResult.road_segments.map((s) => s.road).join(' → ')}
                   </div>
+                ) : (
+                  routeResult.route_segments &&
+                  routeResult.route_segments.length > 0 && (
+                    <div className="text-[11px] text-slate-300">
+                      <strong>Corridor:</strong>{' '}
+                      {routeResult.route_segments.map((s) => s.label).join(' → ')}
+                    </div>
+                  )
+                )}
+
+                {routeResult.caution_notes && routeResult.caution_notes.length > 0 && (
+                  <ul className="text-[11px] text-slate-400 space-y-0.5 pt-1 border-t border-slate-800/80">
+                    {routeResult.caution_notes.map((n, idx) => (
+                      <li key={idx}>• {n}</li>
+                    ))}
+                  </ul>
                 )}
               </div>
             )}
